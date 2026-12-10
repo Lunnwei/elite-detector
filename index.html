@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="輸入一句話，量出中英夾雜與商管黑話濃度，並一鍵改寫成樸實中文或商院菁英版。">
+<style>:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}</style>
+<title>商院菁英檢測器</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&display=swap">
+<style>
+/* 版面概念：像一份「檢測報告」。左邊放輸入，右邊是濃度計與各項指標明細；黑話用螢光筆標出來，改寫放在最下面。 */
+:root {
+  --bg: #edf0f6;
+  --surface: #ffffff;
+  --ink: #131c2e;
+  --muted: #566178;
+  --line: #d3dae6;
+  --accent: #2b4bb8;
+  --accent-ink: #ffffff;
+  --mark: #ffe27a;
+  --mark-ink: #3a2f00;
+  --unk: #c2410c;
+  --r1: #cfdcf7;
+  --r2: #9bb6ef;
+  --r3: #6388df;
+  --r4: #2f4fb0;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", system-ui, sans-serif;
+  --font-display: "Noto Serif TC", "Songti TC", "PMingLiU", "Noto Serif CJK TC", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1522; --surface: #162033; --ink: #e8edf7; --muted: #9aa8c2; --line: #2a3752;
+    --accent: #8fb0ff; --accent-ink: #0e1522; --mark: rgba(255, 214, 64, .30); --mark-ink: #ffeaa0; --unk: #ff9b6b;
+    --r1: #2a3f78; --r2: #3f63b8; --r3: #6b91e8; --r4: #a9c3ff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1522; --surface: #162033; --ink: #e8edf7; --muted: #9aa8c2; --line: #2a3752;
+  --accent: #8fb0ff; --accent-ink: #0e1522; --mark: rgba(255, 214, 64, .30); --mark-ink: #ffeaa0; --unk: #ff9b6b;
+  --r1: #2a3f78; --r2: #3f63b8; --r3: #6b91e8; --r4: #a9c3ff;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; }
+h1, h2, h3, p { margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+header { display: grid; gap: 6px; margin-bottom: 22px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--font-display); font-size: clamp(28px, 5vw, 42px); line-height: 1.2; text-wrap: balance; }
+.sub { color: var(--muted); max-width: 46em; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; align-items: start; }
+.stack { display: grid; gap: 20px; min-width: 0; }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; min-width: 0; }
+.card > h2 { font-size: 15px; letter-spacing: .04em; margin-bottom: 12px; }
+.label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.label-row h2 { margin: 0; }
+.hint { font-size: 13px; color: var(--muted); }
+
+textarea {
+  width: 100%; min-height: 150px; resize: vertical; font: inherit; font-size: 17px; line-height: 1.7;
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px;
+}
+textarea::placeholder { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chip {
+  font: inherit; font-size: 14px; color: var(--ink); background: transparent; border: 1px solid var(--line);
+  border-radius: 999px; padding: 5px 12px; cursor: pointer;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.btn {
+  font: inherit; font-size: 14px; font-weight: 500; color: var(--accent-ink); background: var(--accent);
+  border: 1px solid var(--accent); border-radius: 8px; padding: 6px 14px; cursor: pointer;
+}
+.btn.ghost { color: var(--accent); background: transparent; }
+.btn:hover { filter: brightness(1.08); }
+.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+
+/* 濃度計 */
+.readout { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.score { font-family: var(--font-display); font-size: 68px; line-height: 1; font-variant-numeric: tabular-nums; }
+.score small { font-family: var(--font-body); font-size: 16px; color: var(--muted); margin-left: 4px; }
+.level { font-weight: 700; font-size: 18px; }
+.level-desc { color: var(--muted); font-size: 14px; }
+.gauge { position: relative; margin: 18px 0 6px; padding-top: 10px; }
+.bands { display: grid; grid-template-columns: 20fr 30fr 30fr 20fr; gap: 3px; height: 16px; }
+.bands i { border-radius: 4px; opacity: .45; transition: opacity .25s; }
+.bands i:nth-child(1) { background: var(--r1); } .bands i:nth-child(2) { background: var(--r2); }
+.bands i:nth-child(3) { background: var(--r3); } .bands i:nth-child(4) { background: var(--r4); }
+.bands i.on { opacity: 1; }
+.needle { position: absolute; top: 0; width: 0; height: 36px; transition: left .35s ease; }
+.needle::before { content: ""; position: absolute; left: -1px; top: 12px; width: 3px; height: 24px; background: var(--ink); border-radius: 2px; }
+.needle::after { content: ""; position: absolute; left: -7px; top: 0; border: 7px solid transparent; border-top: 10px solid var(--ink); border-bottom: 0; }
+.band-labels { display: grid; grid-template-columns: 20fr 30fr 30fr 20fr; gap: 3px; font-size: 12px; color: var(--muted); }
+.band-labels span { text-align: center; line-height: 1.3; }
+.band-labels span.on { color: var(--ink); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .needle, .bands i, .bar > i { transition: none; } }
+
+/* 指標明細 */
+.parts { display: grid; gap: 14px; margin-top: 18px; }
+.part { display: grid; gap: 4px; }
+.part-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+.part-name { font-weight: 700; font-size: 15px; }
+.part-pts { font-family: var(--font-mono); font-size: 14px; font-variant-numeric: tabular-nums; }
+.bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .35s ease; }
+.part-note { font-size: 13px; color: var(--muted); }
+.total { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; font-family: var(--font-mono); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+/* 標記原文 */
+.marked { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 17px; line-height: 2.1; min-height: 2em; }
+mark.hit {
+  background: var(--mark); color: var(--mark-ink); border-radius: 3px; padding: 1px 3px; position: relative; cursor: help;
+}
+mark.hit::after {
+  content: attr(data-plain); position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%);
+  background: var(--ink); color: var(--bg); font-size: 13px; line-height: 1.4; padding: 3px 8px; border-radius: 6px;
+  white-space: nowrap; opacity: 0; pointer-events: none; z-index: 2; transition: opacity .12s;
+}
+mark.hit:hover::after, mark.hit:focus::after { opacity: 1; }
+.unk { border-bottom: 2px dashed var(--unk); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.legend mark { background: var(--mark); color: var(--mark-ink); border-radius: 3px; padding: 0 5px; }
+.legend .u { border-bottom: 2px dashed var(--unk); padding: 0 2px; }
+.pairs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.pair { font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; background: var(--bg); }
+.pair b { font-weight: 500; }
+.pair .arrow { color: var(--muted); margin: 0 4px; }
+.pair .cat { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.pair.unknown { border-style: dashed; border-color: var(--unk); }
+.sub-h { font-size: 13px; font-weight: 700; margin-top: 14px; color: var(--muted); }
+.note { margin-top: 10px; font-size: 14px; color: var(--muted); }
+
+/* 改寫 */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button {
+  font: inherit; font-size: 14px; color: var(--ink); background: transparent; border: 0; padding: 7px 14px; cursor: pointer;
+}
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.out { margin-top: 12px; min-height: 96px; }
+.delta { font-family: var(--font-mono); font-size: 14px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+
+/* 進階設定與詞庫 */
+details { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+details > summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+.sliders { display: grid; gap: 10px; margin-top: 12px; }
+.slider { display: grid; grid-template-columns: 9em minmax(0, 1fr) 4em; align-items: center; gap: 10px; font-size: 14px; }
+.slider output { font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+.slider input { width: 100%; accent-color: var(--accent); }
+@media (max-width: 480px) { .slider { grid-template-columns: minmax(0, 1fr) 4em; } .slider label { grid-column: 1 / -1; } }
+.search { width: 100%; font: inherit; font-size: 15px; padding: 8px 12px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; margin: 12px 0 8px; }
+.table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+th { position: sticky; top: 0; background: var(--surface); font-size: 13px; }
+td:first-child { font-family: var(--font-mono); font-size: 13px; }
+pre.formula { margin: 12px 0 0; padding: 12px; background: var(--bg); border-radius: 8px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; }
+footer { margin-top: 26px; color: var(--muted); font-size: 13px; display: grid; gap: 4px; }
+</style>
+
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <p class="eyebrow">Business-school jargon detector</p>
+    <h1>商院菁英檢測器</h1>
+    <p class="sub">輸入一句話，量出它的中英夾雜與商管黑話濃度，並一鍵改寫成樸實中文，或反過來改成商院菁英版。</p>
+  </header>
+
+  <div class="layout">
+    <div class="stack">
+      <section class="card" aria-labelledby="h-input">
+        <div class="label-row">
+          <h2 id="h-input">輸入一句話</h2>
+          <span class="hint" id="count"></span>
+        </div>
+        <label for="input" class="sr-only">要檢測的文字</label>
+        <textarea id="input" maxlength="2000" placeholder="例如：明天開會前我們先 sync 一下進度，deadline 是週三。"></textarea>
+        <div class="chips" id="chips" aria-label="範例句"></div>
+        <div class="actions"><button class="btn ghost" id="clear" type="button">清空</button></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-rewrite">
+        <div class="label-row">
+          <h2 id="h-rewrite">一鍵改寫</h2>
+          <div class="seg" role="group" aria-label="改寫模式">
+            <button type="button" id="m-plain" aria-pressed="true">樸實中文版</button>
+            <button type="button" id="m-elite" aria-pressed="false">商院菁英版</button>
+          </div>
+        </div>
+        <label for="output" class="sr-only">改寫結果</label>
+        <textarea id="output" class="out" readonly></textarea>
+        <div class="actions"><button class="btn" id="copy" type="button">複製結果</button></div>
+        <p class="delta" id="delta"></p>
+        <div class="pairs" id="replaced"></div>
+        <p class="note" id="rewrite-note"></p>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card" aria-labelledby="h-result">
+        <h2 id="h-result">菁英指數</h2>
+        <div class="readout">
+          <div class="score"><span id="score">0</span><small>/ 100</small></div>
+          <div>
+            <p class="level" id="level"></p>
+            <p class="level-desc" id="level-desc"></p>
+          </div>
+        </div>
+        <div class="gauge" aria-hidden="true">
+          <div class="bands"><i></i><i></i><i></i><i></i></div>
+          <div class="needle" id="needle" style="left:0%"></div>
+        </div>
+        <div class="band-labels" aria-hidden="true"><span>樸實人間</span><span>幹部初階</span><span>競賽戰士</span><span>外商儲備</span></div>
+        <div class="sr-only" aria-live="polite" id="live"></div>
+
+        <div class="parts" id="parts"></div>
+        <div class="total" id="total"></div>
+
+        <details>
+          <summary>這個分數怎麼算？</summary>
+          <pre class="formula">有效詞量 = 英文詞數 E + 中文字數 C ÷ 2
+三個比例：  英文佔比 = E ÷ 有效詞量
+            黑話命中率 = 命中詞庫的詞數 H ÷ 有效詞量
+            切換頻率 = 中英切換次數 S ÷ 有效詞量
+每個比例 ÷ 滿分上限（超過就算 1）→ 得分 0～1
+菁英指數 = Σ（權重 × 得分）÷ 權重總和 × 100</pre>
+          <p class="note">權重與上限是我們設計時的假設，不是從資料算出來的；報告中用組員的人工評分檢討它們。</p>
+        </details>
+
+        <details id="adv">
+          <summary>進階設定（調整權重與上限，看分數怎麼變）</summary>
+          <div class="sliders" id="sliders"></div>
+          <div class="actions"><button class="btn ghost" id="reset" type="button">還原預設</button><span class="hint" id="wsum"></span></div>
+        </details>
+      </section>
+
+      <section class="card" aria-labelledby="h-mark">
+        <h2 id="h-mark">原文標記</h2>
+        <div class="marked" id="marked" aria-live="polite"></div>
+        <div class="legend">
+          <span><mark>黑話</mark> 詞庫命中（滑過或點選看白話）</span>
+          <span><span class="u">英文詞</span> 詞庫沒收錄</span>
+        </div>
+        <p class="sub-h">命中的黑話</p>
+        <div class="pairs" id="hits"></div>
+        <p class="sub-h">待擴充的英文詞（詞庫沒收）</p>
+        <div class="pairs" id="unknown"></div>
+      </section>
+
+      <section class="card" aria-labelledby="h-lex">
+        <h2 id="h-lex">詞庫</h2>
+        <p class="hint">目前收錄 <span id="lex-n"></span> 個詞。這是檢測與樸實改寫的依據；沒收錄的詞不會被偵測。</p>
+        <details id="lex-details">
+          <summary>查看與搜尋詞庫</summary>
+          <label for="lex-q" class="sr-only">搜尋詞庫</label>
+          <input class="search" id="lex-q" type="search" placeholder="輸入英文詞或白話說法">
+          <div class="table-wrap"><table><thead><tr><th>詞</th><th>類別</th><th>白話說法</th></tr></thead><tbody id="lex-body"></tbody></table></div>
+        </details>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    <p>這是規則式工具（查詞庫、套公式），不理解語境；同一個詞每次都換成同一種說法。</p>
+    <p>所有運算都在你的瀏覽器內完成，輸入的文字不會上傳。</p>
+    <p>「窺探科技中的語言應用」期末報告原型。</p>
+  </footer>
+</main>
+<script>
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.EliteCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ───────────────────────── 詞庫：[詞, 類別, 白話說法] ─────────────────────────
+  const RAW_LEXICON = [
+    ['sync', '英文詞', '討論'],
+    ['align', '英文詞', '對齊想法'],
+    ['alignment', '英文詞', '共識'],
+    ['follow up', '片語', '追蹤'],
+    ['key takeaway', '片語', '重點'],
+    ['takeaway', '英文詞', '重點'],
+    ['action item', '片語', '待辦事項'],
+    ['deliverable', '英文詞', '成品'],
+    ['deadline', '英文詞', '截止日'],
+    ['vibe', '英文詞', '氛圍'],
+    ['deck', '英文詞', '簡報'],
+    ['stakeholder', '英文詞', '利害關係人'],
+    ['pitch', '英文詞', '提案'],
+    ['synergy', '英文詞', '加乘效果'],
+    ['upside', '英文詞', '好處'],
+    ['downside', '英文詞', '風險'],
+    ['leverage', '英文詞', '善用'],
+    ['scale', '英文詞', '擴大規模'],
+    ['bandwidth', '英文詞', '餘力'],
+    ['touch base', '片語', '聯繫'],
+    ['circle back', '片語', '回頭討論'],
+    ['kick off', '片語', '啟動'],
+    ['kickoff', '英文詞', '啟動'],
+    ['wrap up', '片語', '收尾'],
+    ['brainstorm', '英文詞', '腦力激盪'],
+    ['feedback', '英文詞', '回饋'],
+    ['insight', '英文詞', '洞察'],
+    ['framework', '英文詞', '架構'],
+    ['workflow', '英文詞', '流程'],
+    ['timeline', '英文詞', '時程'],
+    ['milestone', '英文詞', '里程碑'],
+    ['scope', '英文詞', '範圍'],
+    ['priority', '英文詞', '優先順序'],
+    ['ownership', '英文詞', '責任歸屬'],
+    ['buy-in', '英文詞', '認同'],
+    ['pain point', '片語', '困擾'],
+    ['benchmark', '英文詞', '基準'],
+    ['proposal', '英文詞', '提案'],
+    ['meeting', '英文詞', '會議'],
+    ['開 meeting', '片語', '開會'],
+    ['update', '英文詞', '更新'],
+    ['review', '英文詞', '檢討'],
+    ['highlight', '英文詞', '重點'],
+    ['deep dive', '片語', '深入分析'],
+    ['big picture', '片語', '整體全貌'],
+    ['trade-off', '英文詞', '取捨'],
+    ['win-win', '英文詞', '雙贏'],
+    ['case', '英文詞', '案例'],
+    ['project', '英文詞', '專案'],
+    ['idea', '英文詞', '想法'],
+    ['plan', '英文詞', '計畫'],
+    ['goal', '英文詞', '目標'],
+    ['confirm', '英文詞', '確認'],
+    ['double check', '片語', '再確認'],
+    ['schedule', '英文詞', '時程'],
+    ['support', '英文詞', '支援'],
+    ['discuss', '英文詞', '討論'],
+    ['optimize', '英文詞', '優化'],
+    ['loading', '台式英文', '工作量'],
+    ['roadmap', '英文詞', '路線圖'],
+    ['onboarding', '英文詞', '新人到職培訓'],
+    ['pipeline', '英文詞', '進行中的案件'],
+    ['launch', '英文詞', '上線'],
+    ['rollout', '英文詞', '推出'],
+    ['sprint', '英文詞', '短期衝刺'],
+    ['backlog', '英文詞', '待處理清單'],
+    ['pivot', '英文詞', '轉向'],
+    ['validate', '英文詞', '驗證'],
+    ['iterate', '英文詞', '反覆修改'],
+    ['case study', '片語', '案例分析'],
+    ['case competition', '片語', '案例競賽'],
+    ['business model', '片語', '商業模式'],
+    ['market share', '片語', '市占率'],
+    ['value proposition', '片語', '價值主張'],
+    ['positioning', '英文詞', '定位'],
+    ['target audience', '片語', '目標受眾'],
+    ['campaign', '英文詞', '行銷活動'],
+    ['branding', '英文詞', '品牌經營'],
+    ['presentation', '英文詞', '報告'],
+    ['budget', '英文詞', '預算'],
+    ['revenue', '英文詞', '營收'],
+    ['margin', '英文詞', '毛利'],
+    ['agenda', '英文詞', '議程'],
+    ['workshop', '英文詞', '工作坊'],
+    ['mentor', '英文詞', '導師'],
+    ['networking', '英文詞', '人脈經營'],
+    ['one-on-one', '片語', '一對一面談'],
+    ['standup', '英文詞', '站立會議'],
+    ['check', '英文詞', '確認'],
+    ['push', '英文詞', '推進'],
+    ['draft', '英文詞', '草稿'],
+    ['strategy', '英文詞', '策略'],
+    ['impact', '英文詞', '影響'],
+    ['execute', '英文詞', '執行'],
+    ['efficiency', '英文詞', '效率'],
+    ['slide', '英文詞', '投影片'],
+    ['PPT', '英文縮寫', '簡報'],
+    ['KOL', '英文縮寫', '意見領袖'],
+    ['CEO', '英文縮寫', '執行長'],
+    ['HR', '英文縮寫', '人資'],
+    ['復盤', '中文行話', '檢討回顧'],
+    ['拆解', '中文行話', '拆開分析'],
+    ['佈局', '中文行話', '規劃安排'],
+    ['布局', '中文行話', '規劃安排'],
+    ['深耕', '中文行話', '長期經營'],
+    ['破圈', '中文行話', '擴大影響範圍'],
+    ['共創', '中文行話', '一起創造'],
+    ['ASAP', '英文縮寫', '盡快'],
+    ['EOD', '英文縮寫', '今天下班'],
+    ['FYI', '英文縮寫', '供參'],
+    ['NFA', '英文縮寫', '非投資建議（Not Financial Advice）'],
+    ['ROI', '英文縮寫', '投資報酬率'],
+    ['KPI', '英文縮寫', '績效指標'],
+    ['OKR', '英文縮寫', '目標與關鍵成果'],
+    ['MVP', '英文縮寫', '最小可行產品'],
+    ['B2B', '英文縮寫', '企業對企業'],
+    ['B2C', '英文縮寫', '企業對消費者'],
+    ['PoC', '英文縮寫', '概念驗證'],
+    ['SOP', '英文縮寫', '標準流程'],
+    ['TBD', '英文縮寫', '待確認'],
+    ['ETA', '英文縮寫', '預計完成時間'],
+    ['GTM', '英文縮寫', '上市策略'],
+    ['WIP', '英文縮寫', '進行中'],
+    ['痛點', '中文行話', '困擾'],
+    ['賦能', '中文行話', '協助提升能力'],
+    ['拉齊', '中文行話', '統一想法'],
+    ['對焦', '中文行話', '確認方向'],
+    ['顆粒度', '中文行話', '細緻程度'],
+    ['抓手', '中文行話', '切入點'],
+    ['閉環', '中文行話', '完整收尾'],
+    ['落地', '中文行話', '實際執行'],
+    ['迭代', '中文行話', '改版調整'],
+    ['打通', '中文行話', '串起來'],
+    ['底層邏輯', '中文行話', '根本原則'],
+    ['賽道', '中文行話', '領域'],
+    ['對標', '中文行話', '比較參考'],
+    ['倒逼', '中文行話', '逼著'],
+    ['聚焦', '中文行話', '專注'],
+    ['沉澱', '中文行話', '整理累積'],
+  ];
+  const DEFAULT_LEXICON = RAW_LEXICON.map(([t, cat, plain]) => ({ t, cat, plain }));
+
+  // 一鍵「商院菁英版」：[要被換掉的白話（正規表示式）, 換成的菁英詞]
+  const ELITE_RULES = [
+    ['討論一下|商量一下|聊一下|談一下', 'sync 一下'],
+    ['討論|商量', 'sync'],
+    ['對齊想法|取得共識|講好|說好|談好', 'align'],
+    ['共識', 'alignment'],
+    ['重點整理(?:一下)?|重點|心得|結論', 'key takeaway'],
+    ['待辦事項|待辦|接下來要做的事|接下來要做什麼|接下來的工作', 'action item'],
+    ['簡報|投影片', 'deck'],
+    ['利害關係人|相關的人|相關人員|相關單位', 'stakeholder'],
+    ['划不划算|效益|投資報酬', 'ROI'],
+    ['很棒|很讚|很有潛力|很有前景|有潛力|有前途', '很有 upside'],
+    ['截止日期|截止日|死線|交件時間|期限', 'deadline'],
+    ['盡快|儘快|越快越好|趕快', 'ASAP'],
+    ['氛圍|氣氛', 'vibe'],
+    ['後續追蹤|追蹤|跟進|後續處理', 'follow up'],
+    ['成品|產出物|成果|交付物', 'deliverable'],
+    ['腦力激盪|發想', 'brainstorm'],
+    ['意見回饋|回饋|意見', 'feedback'],
+    ['開會', '開 meeting'],
+    ['會議', 'meeting'],
+    ['更新', 'update'],
+    ['優先順序|優先', 'priority'],
+    ['負責人', 'owner'],
+    ['負責', 'own'],
+    ['規劃|計畫|計劃', 'plan'],
+    ['架構|框架', 'framework'],
+    ['洞察|見解', 'insight'],
+    ['專案', 'project'],
+    ['目標', 'goal'],
+    ['時程|時間表|進度表', 'timeline'],
+    ['里程碑', 'milestone'],
+    ['整理一下|總結|收尾', 'wrap up'],
+    ['困擾|痛處|問題點|麻煩的地方', '痛點'],
+    ['加乘效果|綜效', 'synergy'],
+    ['取捨', 'trade-off'],
+    ['想法|點子|創意', 'idea'],
+    ['確認', 'confirm'],
+    ['案例|個案', 'case'],
+    ['提案', 'proposal'],
+    ['專注', '聚焦'],
+    ['工作量', 'loading'],
+    ['風險', 'downside'],
+    ['好處|優點', 'upside'],
+  ];
+  const FLOURISHES = [
+    '我們再拉個會 align 一下。',
+    '以上供參（FYI）。',
+    '核心痛點就在這裡，歡迎大家 feel free 補充。',
+    '晚點 circle back，看 next step 怎麼走。',
+  ];
+
+  // cap：該指標達到多少比例就算「滿分」。這三個數字是設計假設，之後用人工評分來檢討調整。
+  const DEFAULT_SETTINGS = { wEng: 40, wHit: 40, wSwitch: 20, capEng: 0.5, capHit: 0.5, capSwitch: 0.6 };
+
+  const LEVELS = [
+    { max: 20, name: '純粹樸實人間版', desc: '正常講話，沒有商管黑話負擔' },
+    { max: 50, name: '商院大一新生／社團幹部初階版', desc: '開始會講 deadline、vibe、follow up' },
+    { max: 80, name: '商院實習生／案例競賽戰士', desc: 'alignment、takeaway、deck 脫口而出' },
+    { max: 100, name: '外商儲備幹部終極型', desc: '一句話裡沒有三個英文詞會覺得不自在' },
+  ];
+  function levelFor(score) {
+    for (const l of LEVELS) if (score <= l.max) return l;
+    return LEVELS[LEVELS.length - 1];
+  }
+
+  // ───────────────────────── 詞庫比對 ─────────────────────────
+  const CJK_RE = /[\u3400-\u9fff]/;
+  const TOKEN_RE = /[\u3400-\u9fff]|[A-Za-z][A-Za-z0-9'’]*(?:[-\/&][A-Za-z0-9]+)*/g;
+  const STOP = new Set(['a', 'an', 'the', 'of', 'to', 'in', 'on', 'and', 'or', 'is', 'are', 'i', 'it', 'at', 'by', 'be',
+    'let', 'us', 'we', 'you', 'my', 'our', 'this', 'that', 'for', 'with', 'after', 'before', 'all', 'hi', 'hey', 'so', 'but',
+    'as', 'if', 'me', 'he', 'she', 'they', 'was', 'were', 'do', 'does', 'not', 'no', 'yes', 'ok', 'from', 'up', 'out']);
+
+  function termToRegex(term) {
+    const t = term.trim();
+    const parts = t.split(/\s+/);
+    const INFL = '(?:s|ed|d|ing|ped|ping|ned|ning)?';
+    const canInflect = (w) => /^[A-Za-z]{4,}$/.test(w) && w !== w.toUpperCase();
+    let src = '';
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/-/g, '[-\\s]?');
+      if (i > 0) {
+        const prev = parts[i - 1];
+        const joinLoose = CJK_RE.test(prev[prev.length - 1]) || CJK_RE.test(parts[i][0]);
+        src += joinLoose ? '\\s*' : '[\\s-]+';
+      }
+      src += p;
+      // 多字詞組的第一個字也允許變化詞尾（wrapped up、followed up、kicked off）
+      if (i === 0 && parts.length > 1 && canInflect(parts[0])) src += INFL;
+    }
+    const startsLatin = /^[A-Za-z0-9]/.test(t);
+    const endsLatin = /[A-Za-z0-9]$/.test(t);
+    const inflect = parts.length === 1 && canInflect(t);
+    const pre = startsLatin ? '(?<![A-Za-z0-9])' : '';
+    const post = (inflect ? INFL : '') + (endsLatin ? '(?![A-Za-z0-9])' : '');
+    return new RegExp(pre + src + post, 'gi');
+  }
+
+  function compileLexicon(lex) {
+    return (lex || DEFAULT_LEXICON)
+      .filter((e) => e && e.t && e.t.trim())
+      .map((entry) => ({ entry, re: termToRegex(entry.t) }));
+  }
+
+  function findHits(text, compiled) {
+    const spans = [];
+    compiled.forEach((c, idx) => {
+      c.re.lastIndex = 0;
+      let m;
+      while ((m = c.re.exec(text))) {
+        if (m[0].length === 0) { c.re.lastIndex++; continue; }
+        spans.push({ start: m.index, end: m.index + m[0].length, text: m[0], idx });
+      }
+    });
+    spans.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+    const out = [];
+    let last = 0;
+    for (const s of spans) {
+      if (s.start >= last) {
+        out.push({ start: s.start, end: s.end, text: s.text, entry: compiled[s.idx].entry });
+        last = s.end;
+      }
+    }
+    return out;
+  }
+
+  // ───────────────────────── 檢測 ─────────────────────────
+  function analyze(text, opts) {
+    opts = opts || {};
+    const s = Object.assign({}, DEFAULT_SETTINGS, opts.settings || {});
+    const compiled = opts.compiled || compileLexicon(opts.lexicon || DEFAULT_LEXICON);
+    text = String(text || '');
+
+    const hits = findHits(text, compiled);
+    const tokens = [];
+    let m;
+    TOKEN_RE.lastIndex = 0;
+    while ((m = TOKEN_RE.exec(text))) {
+      tokens.push({ start: m.index, end: m.index + m[0].length, text: m[0], cls: CJK_RE.test(m[0][0]) ? 'zh' : 'en' });
+    }
+    const engTokens = tokens.filter((t) => t.cls === 'en');
+    const E = engTokens.length;
+    const C = tokens.length - E;
+    const units = E + C / 2;
+
+    let S = 0;
+    for (let i = 1; i < tokens.length; i++) if (tokens[i].cls !== tokens[i - 1].cls) S++;
+
+    const inHit = (t) => hits.some((h) => t.start >= h.start && t.end <= h.end);
+    const unkMap = new Map();
+    const unkTokens = [];
+    for (const t of engTokens) {
+      if (inHit(t) || t.text.length < 2 || STOP.has(t.text.toLowerCase())) continue;
+      unkTokens.push(t);
+      const k = t.text.toLowerCase();
+      unkMap.set(k, (unkMap.get(k) || 0) + 1);
+    }
+    const unknown = [...unkMap.entries()].map(([word, count]) => ({ word, count }));
+
+    const H = hits.length;
+    const raw = units > 0 ? { eng: E / units, hit: H / units, sw: S / units } : { eng: 0, hit: 0, sw: 0 };
+    const comp = {
+      eng: Math.min(1, raw.eng / s.capEng),
+      hit: Math.min(1, raw.hit / s.capHit),
+      sw: Math.min(1, raw.sw / s.capSwitch),
+    };
+    const wsum = s.wEng + s.wHit + s.wSwitch || 1;
+    const score = Math.round((100 * (s.wEng * comp.eng + s.wHit * comp.hit + s.wSwitch * comp.sw)) / wsum);
+
+    // 分段，供畫面標記
+    const marks = hits.map((h) => ({ start: h.start, end: h.end, type: 'hit', entry: h.entry }))
+      .concat(unkTokens.map((t) => ({ start: t.start, end: t.end, type: 'unk' })))
+      .sort((a, b) => a.start - b.start);
+    const segments = [];
+    let pos = 0;
+    for (const mk of marks) {
+      if (mk.start > pos) segments.push({ text: text.slice(pos, mk.start), type: 'plain' });
+      segments.push({ text: text.slice(mk.start, mk.end), type: mk.type, entry: mk.entry });
+      pos = mk.end;
+    }
+    if (pos < text.length) segments.push({ text: text.slice(pos), type: 'plain' });
+
+    return {
+      score,
+      level: levelFor(score),
+      counts: { E, C, units, H, S },
+      parts: {
+        eng: { raw: raw.eng, comp: comp.eng, weight: s.wEng, cap: s.capEng },
+        hit: { raw: raw.hit, comp: comp.hit, weight: s.wHit, cap: s.capHit },
+        sw: { raw: raw.sw, comp: comp.sw, weight: s.wSwitch, cap: s.capSwitch },
+      },
+      hits,
+      unknown,
+      segments,
+      noChinese: E > 0 && C === 0,
+      empty: tokens.length === 0,
+    };
+  }
+
+  // ───────────────────────── 改寫 ─────────────────────────
+  function tidy(text) {
+    return text
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]+([，。、；：！？）」』,.!?])/g, '$1')
+      .replace(/([（「『，。、；：！？])[ \t]+/g, '$1')
+      .replace(/^[ \t]+|[ \t]+$/gm, '');
+  }
+
+  function rewritePlain(text, opts) {
+    opts = opts || {};
+    text = String(text || '');
+    const compiled = opts.compiled || compileLexicon(opts.lexicon || DEFAULT_LEXICON);
+    const hits = findHits(text, compiled);
+    let out = '';
+    let pos = 0;
+    const replaced = [];
+    for (const h of hits) {
+      out += text.slice(pos, h.start) + h.entry.plain;
+      replaced.push({ from: h.text, to: h.entry.plain });
+      pos = h.end;
+    }
+    out += text.slice(pos);
+    out = out.replace(/([\u3400-\u9fff）」』，。、])[ \t]+(?=[\u3400-\u9fff（「『])/g, '$1');
+    return { text: tidy(out), replaced };
+  }
+
+  function hashText(s) {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
+  function rewriteElite(text, opts) {
+    opts = opts || {};
+    text = String(text || '');
+    let out = text;
+    const replaced = [];
+    for (const [src, elite] of ELITE_RULES) {
+      const re = new RegExp(src, 'g');
+      out = out.replace(re, (m) => {
+        replaced.push({ from: m, to: elite });
+        return ' ' + elite + ' ';
+      });
+    }
+    out = tidy(out);
+    // 只有真的替換了詞，才加上商院式收尾
+    if (opts.flourish !== false && out.trim() && replaced.length) {
+      const f = FLOURISHES[hashText(text) % FLOURISHES.length];
+      out = out.replace(/\s+$/, '');
+      if (!/[。！？.!?」）]$/.test(out)) out += '。';
+      if (/[.!?]$/.test(out)) out += ' ';
+      out += f;
+    }
+    return { text: out, replaced };
+  }
+
+  // ───────────────────────── 批次對照 ─────────────────────────
+  function pearson(xs, ys) {
+    const n = xs.length;
+    if (n < 3) return null;
+    const mx = xs.reduce((a, b) => a + b, 0) / n;
+    const my = ys.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0, sxx = 0, syy = 0;
+    for (let i = 0; i < n; i++) {
+      sxy += (xs[i] - mx) * (ys[i] - my);
+      sxx += (xs[i] - mx) ** 2;
+      syy += (ys[i] - my) ** 2;
+    }
+    if (sxx === 0 || syy === 0) return null;
+    return sxy / Math.sqrt(sxx * syy);
+  }
+  const humanTo100 = (h) => (h - 1) * 25;
+
+  function parseBatch(text) {
+    return String(text || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const m = line.match(/^(.*?)\s*[|｜\t]\s*([1-5](?:\.\d+)?)\s*$/);
+        if (m) return { text: m[1].trim(), human: Math.min(5, Math.max(1, parseFloat(m[2]))) };
+        return { text: line, human: null };
+      });
+  }
+
+  function evaluateBatch(rows, opts) {
+    opts = opts || {};
+    const compiled = opts.compiled || compileLexicon(opts.lexicon || DEFAULT_LEXICON);
+    const out = rows.map((r) => {
+      const a = analyze(r.text, { compiled, settings: opts.settings });
+      const humanScaled = r.human == null ? null : humanTo100(r.human);
+      return {
+        text: r.text,
+        human: r.human,
+        humanScaled,
+        score: a.score,
+        diff: humanScaled == null ? null : a.score - humanScaled,
+        level: a.level.name,
+      };
+    });
+    const rated = out.filter((r) => r.human != null);
+    const r = pearson(rated.map((x) => x.humanScaled), rated.map((x) => x.score));
+    const mae = rated.length ? rated.reduce((a, x) => a + Math.abs(x.diff), 0) / rated.length : null;
+    const meanScore = out.length ? out.reduce((a, x) => a + x.score, 0) / out.length : null;
+    return { rows: out, stats: { n: out.length, nRated: rated.length, r, mae, meanScore } };
+  }
+
+  // ───────────────────────── CSV ─────────────────────────
+  function csvCell(v) {
+    const s = v == null ? '' : String(v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function toCSV(rows) {
+    return rows.map((r) => r.map(csvCell).join(',')).join('\n');
+  }
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], cell = '', q = false;
+    text = String(text || '').replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ',' || c === '\t') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.some((x) => x.trim() !== ''));
+  }
+  function lexiconToCSV(lex) {
+    return toCSV([['詞', '類別', '白話說法']].concat(lex.map((e) => [e.t, e.cat, e.plain])));
+  }
+  function lexiconFromCSV(text) {
+    const rows = parseCSV(text);
+    if (rows.length && rows[0][0] && rows[0][0].trim() === '詞') rows.shift();
+    return rows
+      .filter((r) => r[0] && r[0].trim() && r[2] && r[2].trim())
+      .map((r) => ({ t: r[0].trim(), cat: (r[1] || '英文詞').trim() || '英文詞', plain: r[2].trim() }));
+  }
+
+  return {
+    DEFAULT_LEXICON, ELITE_RULES, FLOURISHES, DEFAULT_SETTINGS, LEVELS,
+    levelFor, compileLexicon, findHits, analyze, rewritePlain, rewriteElite,
+    pearson, humanTo100, parseBatch, evaluateBatch, toCSV, parseCSV, lexiconToCSV, lexiconFromCSV,
+  };
+});
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var C = self.EliteCore;
+  var DEF = C.DEFAULT_SETTINGS;
+  var settings = Object.assign({}, DEF);
+  var compiled = C.compileLexicon(C.DEFAULT_LEXICON);
+  var mode = 'plain';
+  var $ = function (id) { return document.getElementById(id); };
+
+  var EXAMPLES = [
+    ['開會前 sync', '明天開會前我們先 sync 一下進度，deadline 是週三。'],
+    ['一般白話', '我們來討論一下簡報的重點跟待辦事項，截止日期是週五。'],
+    ['重度黑話', '這次 pitch 的 ROI 跟 KPI 要先 sync，不然 stakeholder 會有疑慮。'],
+    ['純日常', '今天晚上要不要一起去吃火鍋？']
+  ];
+  var BAND_SHORT = ['樸實人間', '社團幹部初階', '案例競賽戰士', '外商儲備幹部'];
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function pct(x) { return (x * 100).toFixed(1) + '%'; }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  // ── 範例與基本控制 ──
+  var chips = $('chips');
+  EXAMPLES.forEach(function (ex) {
+    var b = el('button', 'chip', ex[0]);
+    b.type = 'button';
+    b.addEventListener('click', function () { $('input').value = ex[1]; update(); $('input').focus(); });
+    chips.appendChild(b);
+  });
+  $('clear').addEventListener('click', function () { $('input').value = ''; update(); $('input').focus(); });
+  $('input').addEventListener('input', update);
+  $('m-plain').addEventListener('click', function () { setMode('plain'); });
+  $('m-elite').addEventListener('click', function () { setMode('elite'); });
+  function setMode(m) {
+    mode = m;
+    $('m-plain').setAttribute('aria-pressed', String(m === 'plain'));
+    $('m-elite').setAttribute('aria-pressed', String(m === 'elite'));
+    updateRewrite();
+  }
+  $('copy').addEventListener('click', function () {
+    var btn = $('copy'), out = $('output');
+    function flash(t) { var old = '複製結果'; btn.textContent = t; setTimeout(function () { btn.textContent = old; }, 1600); }
+    if (!out.value) { flash('沒有內容可複製'); return; }
+    var p = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(out.value) : Promise.reject();
+    p.then(function () { flash('已複製'); }, function () { out.focus(); out.select(); flash('已選取，請按 Ctrl／⌘ + C'); });
+  });
+
+  // ── 進階設定 ──
+  var SLIDERS = [
+    ['wEng', '權重：英文佔比', 0, 100, 5, 0], ['wHit', '權重：黑話命中', 0, 100, 5, 0], ['wSwitch', '權重：中英切換', 0, 100, 5, 0],
+    ['capEng', '滿分上限：英文佔比', 0.1, 1, 0.05, 2], ['capHit', '滿分上限：黑話命中', 0.1, 1, 0.05, 2], ['capSwitch', '滿分上限：中英切換', 0.1, 1, 0.05, 2]
+  ];
+  var sliderBox = $('sliders');
+  SLIDERS.forEach(function (s) {
+    var row = el('div', 'slider');
+    var lab = el('label', null, s[1]); lab.htmlFor = 's-' + s[0];
+    var inp = el('input'); inp.type = 'range'; inp.id = 's-' + s[0]; inp.min = s[2]; inp.max = s[3]; inp.step = s[4]; inp.value = settings[s[0]];
+    var out = el('output', null, Number(settings[s[0]]).toFixed(s[5])); out.id = 'o-' + s[0]; out.htmlFor = inp.id;
+    inp.addEventListener('input', function () {
+      settings[s[0]] = parseFloat(inp.value);
+      out.textContent = settings[s[0]].toFixed(s[5]);
+      update();
+    });
+    row.appendChild(lab); row.appendChild(inp); row.appendChild(out);
+    sliderBox.appendChild(row);
+  });
+  $('reset').addEventListener('click', function () {
+    settings = Object.assign({}, DEF);
+    SLIDERS.forEach(function (s) {
+      $('s-' + s[0]).value = settings[s[0]];
+      $('o-' + s[0]).textContent = Number(settings[s[0]]).toFixed(s[5]);
+    });
+    update();
+  });
+
+  // ── 詞庫 ──
+  $('lex-n').textContent = C.DEFAULT_LEXICON.length;
+  function renderLex() {
+    var q = $('lex-q').value.trim().toLowerCase(), body = $('lex-body');
+    clear(body);
+    C.DEFAULT_LEXICON.forEach(function (e) {
+      if (q && e.t.toLowerCase().indexOf(q) < 0 && e.plain.toLowerCase().indexOf(q) < 0) return;
+      var tr = el('tr');
+      tr.appendChild(el('td', null, e.t)); tr.appendChild(el('td', null, e.cat)); tr.appendChild(el('td', null, e.plain));
+      body.appendChild(tr);
+    });
+  }
+  $('lex-details').addEventListener('toggle', function () { if (this.open && !$('lex-body').firstChild) renderLex(); });
+  $('lex-q').addEventListener('input', renderLex);
+
+  // ── 主要更新 ──
+  function update() {
+    var text = $('input').value;
+    $('count').textContent = text.length ? text.length + ' 字' : '';
+    var a = C.analyze(text, { compiled: compiled, settings: settings });
+
+    $('score').textContent = a.empty ? '0' : a.score;
+    var lv = a.level;
+    $('level').textContent = a.empty ? '尚未輸入' : lv.name;
+    $('level-desc').textContent = a.empty ? '在左邊輸入一句話，或點選範例。' : lv.desc;
+    $('needle').style.left = (a.empty ? 0 : a.score) + '%';
+    var idx = a.empty ? -1 : C.LEVELS.indexOf(lv);
+    Array.prototype.forEach.call(document.querySelectorAll('.bands i'), function (n, i) { n.classList.toggle('on', i === idx); });
+    Array.prototype.forEach.call(document.querySelectorAll('.band-labels span'), function (n, i) { n.classList.toggle('on', i === idx); });
+    $('live').textContent = a.empty ? '' : '菁英指數 ' + a.score + '，' + lv.name;
+
+    renderParts(a);
+    renderMarked(a);
+    updateRewrite(a);
+    $('wsum').textContent = '權重合計 ' + (settings.wEng + settings.wHit + settings.wSwitch) + '（會自動換算成比例）';
+  }
+
+  function renderParts(a) {
+    var box = $('parts'); clear(box);
+    var wsum = (a.parts.eng.weight + a.parts.hit.weight + a.parts.sw.weight) || 1;
+    var defs = [
+      ['英文佔比', a.parts.eng, '英文詞 ' + a.counts.E + ' 個 ÷ 有效詞量 ' + a.counts.units.toFixed(1)],
+      ['黑話命中率', a.parts.hit, '命中詞庫 ' + a.counts.H + ' 個 ÷ 有效詞量 ' + a.counts.units.toFixed(1)],
+      ['中英切換頻率', a.parts.sw, '中英切換 ' + a.counts.S + ' 次 ÷ 有效詞量 ' + a.counts.units.toFixed(1)]
+    ];
+    var sum = 0;
+    defs.forEach(function (d) {
+      var p = d[1], pts = 100 * p.weight * p.comp / wsum;
+      sum += pts;
+      var row = el('div', 'part');
+      var head = el('div', 'part-head');
+      head.appendChild(el('span', 'part-name', d[0]));
+      head.appendChild(el('span', 'part-pts', '+' + pts.toFixed(1) + ' 分'));
+      var bar = el('div', 'bar'); var fill = el('i'); fill.style.width = (p.comp * 100) + '%'; bar.appendChild(fill);
+      row.appendChild(head); row.appendChild(bar);
+      row.appendChild(el('span', 'part-note', d[2] + ' = ' + pct(p.raw) + '；上限 ' + pct(p.cap) + ' 算滿分，得分 ' + p.comp.toFixed(2) + ' × 權重 ' + p.weight));
+      box.appendChild(row);
+    });
+    var t = $('total'); clear(t);
+    t.appendChild(el('span', null, '合計 ' + sum.toFixed(1)));
+    t.appendChild(el('span', null, '四捨五入 → ' + (a.empty ? 0 : a.score)));
+  }
+
+  function renderMarked(a) {
+    var m = $('marked'); clear(m);
+    if (a.empty) { m.appendChild(el('span', 'hint', '（尚未輸入）')); }
+    a.segments.forEach(function (s) {
+      if (s.type === 'plain') m.appendChild(document.createTextNode(s.text));
+      else if (s.type === 'hit') {
+        var mk = el('mark', 'hit', s.text); mk.tabIndex = 0;
+        mk.setAttribute('data-plain', '白話：' + s.entry.plain);
+        mk.setAttribute('aria-label', s.text + '，白話是 ' + s.entry.plain);
+        m.appendChild(mk);
+      } else { var u = el('span', 'unk', s.text); u.title = '詞庫沒收錄'; m.appendChild(u); }
+    });
+
+    var hits = $('hits'); clear(hits);
+    var seen = {};
+    a.hits.forEach(function (h) { var k = h.entry.t; (seen[k] = seen[k] || { e: h.entry, n: 0 }).n++; });
+    var keys = Object.keys(seen);
+    if (!keys.length) hits.appendChild(el('span', 'hint', a.empty ? '' : '沒有命中任何詞庫裡的黑話。'));
+    keys.forEach(function (k) {
+      var p = el('span', 'pair');
+      p.appendChild(el('b', null, k));
+      p.appendChild(el('span', 'arrow', '→'));
+      p.appendChild(document.createTextNode(seen[k].e.plain));
+      if (seen[k].n > 1) p.appendChild(el('span', 'cat', '×' + seen[k].n));
+      p.appendChild(el('span', 'cat', seen[k].e.cat));
+      hits.appendChild(p);
+    });
+
+    var unk = $('unknown'); clear(unk);
+    if (!a.unknown.length) unk.appendChild(el('span', 'hint', a.empty ? '' : '沒有。'));
+    a.unknown.forEach(function (u) {
+      var p = el('span', 'pair unknown', u.word + (u.count > 1 ? ' ×' + u.count : ''));
+      unk.appendChild(p);
+    });
+    var note = a.noChinese ? '整句都是英文，英文佔比與切換頻率這兩項不太適用，分數僅供參考。' : '';
+    var old = document.getElementById('en-only'); if (old) old.remove();
+    if (note) { var n = el('p', 'note', note); n.id = 'en-only'; $('marked').parentNode.insertBefore(n, $('marked').nextSibling); }
+  }
+
+  function updateRewrite(a0) {
+    var text = $('input').value;
+    var a = a0 || C.analyze(text, { compiled: compiled, settings: settings });
+    var r = mode === 'plain' ? C.rewritePlain(text, { compiled: compiled }) : C.rewriteElite(text);
+    $('output').value = r.text;
+    var box = $('replaced'); clear(box);
+    var shown = {};
+    r.replaced.forEach(function (x) {
+      var k = x.from + '→' + x.to; if (shown[k]) return; shown[k] = 1;
+      var p = el('span', 'pair'); p.appendChild(el('b', null, x.from)); p.appendChild(el('span', 'arrow', '→')); p.appendChild(document.createTextNode(x.to)); box.appendChild(p);
+    });
+    var b = C.analyze(r.text, { compiled: compiled, settings: settings });
+    $('delta').textContent = text.trim() ? '菁英指數  ' + a.score + '  →  ' + b.score : '';
+    var note = '';
+    if (!text.trim()) note = '輸入文字後，這裡會顯示改寫結果。';
+    else if (!r.replaced.length) note = mode === 'plain' ? '詞庫裡沒有命中任何黑話，句子維持原樣。' : '沒有找到可以換成黑話的白話詞，句子維持原樣。';
+    else if (mode === 'elite') note = '商院菁英版會在句尾加一句收尾套語，這是裝飾，不是翻譯。';
+    $('rewrite-note').textContent = note;
+  }
+
+  // 開啟時就是一個完整可用的狀態
+  $('input').value = EXAMPLES[0][1];
+  update();
+})();
+</script>
+</body>
+</html>
